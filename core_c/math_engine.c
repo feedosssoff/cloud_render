@@ -188,3 +188,14 @@ EXPORT void mat4_perspective(float fov_deg, float aspect, float z_near, float z_
     out->m[11] = (2.0f*z_far*z_near)*nf;
     out->m[14] = -1.0f;
 }
+
+EXPORT void mat4_ortho(float left, float right, float bottom, float top, float z_near, float z_far, Mat4* out) {
+    mat4_identity();
+    out->m[0] = 2.0f/(right-left);
+    out->m[5] = 2.0f/(top-bottom);
+    out->m[10] = -2.0f/(z_far-z_near);
+    out->m[3] = -(right+left)/(right-left);
+    out->m[7] = -(top+bottom)/(top-bottom);
+    out->m[11] = -(z_far+z_near)/(z_far-z_near);
+}
+
