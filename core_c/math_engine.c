@@ -199,3 +199,35 @@ EXPORT void mat4_ortho(float left, float right, float bottom, float top, float z
     out->m[11] = -(z_far+z_near)/(z_far-z_near);
 }
 
+EXPORT void compute_frame(
+    const float* in_vertices,
+    int vertex_count,
+    float angle_x,
+    float angle_y,
+    float angle_z,
+    float scale_factor,
+    float cam_distance,
+    int projection_mode,
+    float viewport_width,
+    float viewport_height,
+    float* out_screen_coords,
+    float* out_mvp_matrix)
+{
+    Mat4 m_scale, m_rx, m_ry, m_rz, m_temp1, m_temp2, m_model;
+    mat4_scale(scale_factor, scale_factor, scale_factor, &m_scale);
+    mat4_rotation_x(angle_x, &m_rx);
+    mat4_rotation_y(angle_y, &m_ry);
+    mat4_rotation_z(angle_z, &m_rz);
+
+    mat4_multiply(&m_ry, &m_rx, &m_temp1);
+    mat4_multiply(&m_rz, &m_temp1, &m_temp2);
+    mat4_multiply(&m_temp2, &m_scale, &m_model);
+
+    Mat4 m_view;
+    Vec3 eye = {0.0f, 0.0f, cam_distance};
+    Vec3 target = {0.0f, 0.0f, 0.0f};
+    Vec3 up = {0.0f, 1.0f, 0.0f};
+    mat4_look_at(eye, target, up, &m_view);
+
+    
+}
