@@ -229,5 +229,50 @@ EXPORT void compute_frame(
     Vec3 up = {0.0f, 1.0f, 0.0f};
     mat4_look_at(eye, target, up, &m_view);
 
-    
+    Mat4 m_proj;
+    float aspect = (viewport_height > 0.0f) ? (viewport_width/viewport_height) : 1.0f;
+
+    if (projection_mode == 1)
+    {
+        float ortho_size = cam_distance*0.6f;
+        mat4_ortho(-ortho_size*aspect, ortho_size*aspect, -ortho_size, ortho_size, 0.1f, 100.0f, &m_proj);
+    }
+    else
+        mat4_perspective(60.0f, aspect, 0.1f, 100.0f, &m_proj);
+
+    Mat4 m_view_model, m_mvp;
+    mat4_multiply(&m_view, &m_model, &m_view_model);
+    mat4_multiply(&m_proj, &m_view_model, &m_mvp);
+
+    if (out_mvp_matrix != NULL)
+        memcpy(out_mvp_matrix, m_mvp.m, 16*sizeof(float));
+
+    float half_w = viewport_width*0.5f;
+    float half_h = viewport_height*0.5f;
+
+    for (int i = 0; i < vertex_count; i++)
+    {
+        int idx3 = i*3;
+        int idx2 = i*2;
+
+        Vec4 v_local = {
+            in_vertices[idx3+0],
+            in_vertices[idx3+1],
+            in_vertices[idx3+2],
+            1.0f 
+        };
+
+        Vec4 v_clip = mat4_mul_vec4(&m_mvp, v_local);
+
+        float w = v_clip.w;
+        if (fabsf(w) < 1e-5f)
+            w = 1e-5f;
+
+        float inv_w = 1.0f/w;
+        float x_ndc = v_clip.x*inv_w;
+        float y_ndc = v_clip.y*inv_w;
+
+        out_screen_coords[idx2+0] = (x_ndc+1.0f)*half_w;
+        out_screen_coords[idx2+1] = (1.0f-y_ndc)*half_h;
+    }
 }
