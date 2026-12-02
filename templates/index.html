@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cloud Render</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+</head>
+<body>
+    <div class="layout">
+        <aside class="sidebar">
+            <div class="brand">
+                <span class="status-dot" id="conn-dot"></span>
+                <div>
+                    <h1>CLOUD<span>RENDER</span></h1>
+                    <p class="subtitle">C / ctypes / WebSocket</p>
+                </div>
+            </div>
+
+            <section class="panel-group">
+                <label class="label">Режим вычислений</label>
+                <div class="segmented" id="engine-switch">
+                    <button class="seg-btn active" data-mode="cloud">Облако (C -O3)</button>
+                    <button class="seg-btn" data-mode="local">Локально (JS)</button>
+                </div>
+            </section>
+
+            <section class="panel-group">
+                <label class="label" for="model-select">3D-Модель</label>
+                <select id="model-select" class="select-input"></select>
+                <div class="mesh-stats">
+                    <span>Вершин: <strong id="stat-verts">0</strong></span>
+                    <span>Рёбер: <strong id="stat-edges">0</strong></span>
+                </div>
+            </section>
+
+            <section class="panel-group">
+                <label class="label">Проекция камеры</label>
+                <div class="segmented" id="proj-switch">
+                    <button class="seg-btn active" data-proj="0">Перспектива</button>
+                    <button class="seg-btn" data-proj="1">Ортография</button>
+                </div>
+            </section>
+
+            <section class="panel-group">
+                <div class="slider-row">
+                    <label class="label" for="cam-dist">Дистанция (eye.z)</label>
+                    <span class="val" id="cam-dist-val">4.0</span>
+                </div>
+                <input type="range" id="cam-dist" min="1.8" max="10.0" step="0.1" value="4.0">
+
+                <div class="slider-row">
+                    <label class="label" for="model-scale">Масштаб (scale)</label>
+                    <span class="val" id="model-scale-val">1.0</span>
+                </div>
+                <input type="range" id="model-scale" min="0.3" max="2.5" step="0.05" value="1.0">
+            </section>
+
+            <section class="panel-group row-actions">
+                <label class="checkbox-label">
+                    <input type="checkbox" id="auto-rotate" checked>
+                    <span>Автовращение</span>
+                </label>
+                <button class="btn-secondary" id="reset-cam">Сброс</button>
+            </section>
+
+            <section class="panel-group mvp-box">
+                <div class="label">Матрица M<sub>mvp</sub> = P * V * M</div>
+                <div class="mvp-grid" id="mvp-grid"></div>
+            </section>
+        </aside>
+
+        <main class="viewport">
+            <canvas id="render-canvas"></canvas>
+
+            <div class="hud">
+                <div class="hud-card">
+                    <span class="hud-title">FPS</span>
+                    <span class="hud-value accent" id="hud-fps">0</span>
+                </div>
+                <div class="hud-card">
+                    <span class="hud-title" id="hud-calc-label">Ядро C</span>
+                    <span class="hud-value" id="hud-calc">0.000 мс</span>
+                </div>
+                <div class="hud-card">
+                    <span class="hud-title">Сетевой RTT</span>
+                    <span class="hud-value" id="hud-rtt">0.0 мс</span>
+                </div>
+                <div class="hud-card">
+                    <span class="hud-title">Углы (X / Y)</span>
+                    <span class="hud-value" id="hud-angles">0° / 0°</span>
+                </div>
+            </div>
+            <div class="hint">Тяни мышкой или пальцем для вращения + Колёсико для зума</div>
+        </main>
+    </div>
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
