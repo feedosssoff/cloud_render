@@ -47,7 +47,7 @@ static inline Vec3 vec3_cross(Vec3 a, Vec3 b) {
     };
     return res;
 
-    /* примерный алгос <a> X <b>, <a> <b> - вектора
+    /* примерный алго <a> X <b>, <a> <b> - вектора
         |  i   j   k  |
         | a.x a.y a.z | = <a> X <b>
         | b.x b.y b.z |   
@@ -208,10 +208,10 @@ EXPORT void compute_frame(
     float scale_factor,
     float cam_distance,
     int projection_mode,
-    float viewport_width,
-    float viewport_height,
-    float* out_screen_coords,
-    float* out_mvp_matrix)
+    float width,
+    float height,
+    float* coords,
+    float* mvp)
 {
     Mat4 m_scale, m_rx, m_ry, m_rz, m_temp1, m_temp2, m_model;
     mat4_scale(scale_factor, scale_factor, scale_factor, &m_scale);
@@ -230,7 +230,7 @@ EXPORT void compute_frame(
     mat4_look_at(eye, target, up, &m_view);
 
     Mat4 m_proj;
-    float aspect = (viewport_height > 0.0f) ? (viewport_width/viewport_height) : 1.0f;
+    float aspect = (height > 0.0f) ? (width/height) : 1.0f;
 
     if (projection_mode == 1)
     {
@@ -244,11 +244,11 @@ EXPORT void compute_frame(
     mat4_multiply(&m_view, &m_model, &m_view_model);
     mat4_multiply(&m_proj, &m_view_model, &m_mvp);
 
-    if (out_mvp_matrix != NULL)
-        memcpy(out_mvp_matrix, m_mvp.m, 16*sizeof(float));
+    if (mvp != NULL)
+        memcpy(mvp, m_mvp.m, 16*sizeof(float));
 
-    float half_w = viewport_width*0.5f;
-    float half_h = viewport_height*0.5f;
+    float half_w = width*0.5f;
+    float half_h = height*0.5f;
 
     for (int i = 0; i < vertex_count; i++)
     {
@@ -272,7 +272,7 @@ EXPORT void compute_frame(
         float x_ndc = v_clip.x*inv_w;
         float y_ndc = v_clip.y*inv_w;
 
-        out_screen_coords[idx2+0] = (x_ndc+1.0f)*half_w;
-        out_screen_coords[idx2+1] = (1.0f-y_ndc)*half_h;
+        coords[idx2+0] = (x_ndc+1.0f)*half_w;
+        coords[idx2+1] = (1.0f-y_ndc)*half_h;
     }
 }
