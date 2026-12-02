@@ -9,17 +9,20 @@ class CMathEngine:
     def __init__(self):
         self.base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.core_dir = os.path.join(self.base_dir, "core_c")
-        self.c_source = os.path.join(self.core_dir, "math_engine.c")
+        self.c_source = os.path.join(self.core_dir, "math.c")
 
         is_windows = platform.system() == "Windows"
         if is_windows:
-            lib_name = "math_engine.dll"
+            lib_name = "math.dll"
         else:
-            lib_name = "math_engine.so"
+            lib_name = "math.so"
         self.lib_path = os.path.join(core_dir, lib_name)
 
         self._ensure_compiled(is_windows)
         self.lib = ctypes.CDLL(self.lib_path)
+        self._configure_signatures()
+
+        self._cached_vertex_count = 0
 
     def _ensure_compiled(self, is_windows):
         compiled = os.path.exists(self.lib_path)
@@ -38,3 +41,23 @@ class CMathEngine:
             if res.returncode != 0:
                 raise RuntimeError(f"Ошибка компиляции ядра:\n{res.stderr}")
             print("Библиотека успешно скомпилирована")
+
+    def _configure_signatures(self):
+        float_ptr = ctypes.POINTER(ctypes.c_float)
+        self.lib.compute_frame.argtypes = [
+            float_ptr,
+            ctypes.c_int,
+            ctypes.c_float,
+            ctypes.c_float,
+            ctypes.c_float,
+            ctypes.c_float,
+            ctypes.c_float,
+            ctypes.c_int,
+            ctypes.c_float,
+            ctypes.c_float,
+            float_ptr,
+            float_ptr
+        ]
+        self.lib.compute_frame.restype = None
+
+    def load_vertices_to_buf(self, )
