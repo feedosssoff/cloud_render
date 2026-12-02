@@ -80,7 +80,7 @@ EXPORT void mat4_identity(Mat4* out) {
     out->m[15] = 1.0f;
 }
 
-EXPORT void mat4_multiply(const Mat4* a, const Mat4* b, const Mat4* out) {
+EXPORT void mat4_multiply(const Mat4* a, const Mat4* b, Mat4* out) {
     Mat4 tmp;
     for (int i = 0; i < 4; i++) {
         int row = i*4;
@@ -89,7 +89,7 @@ EXPORT void mat4_multiply(const Mat4* a, const Mat4* b, const Mat4* out) {
             a->m[row+0]*b->m[0*4+j] + 
             a->m[row+1]*b->m[1*4+j] + 
             a->m[row+2]*b->m[2*4+j] + 
-            a->m[row+3]*b->m[3+4+j];
+            a->m[row+3]*b->m[3*4+j];
         }
     }
     memcpy(out->m, tmp.m, 16*sizeof(float));
@@ -190,7 +190,7 @@ EXPORT void mat4_perspective(float fov_deg, float aspect, float z_near, float z_
 }
 
 EXPORT void mat4_ortho(float left, float right, float bottom, float top, float z_near, float z_far, Mat4* out) {
-    mat4_identity();
+    mat4_identity(out);
     out->m[0] = 2.0f/(right-left);
     out->m[5] = 2.0f/(top-bottom);
     out->m[10] = -2.0f/(z_far-z_near);
