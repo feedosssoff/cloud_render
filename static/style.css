@@ -1,0 +1,263 @@
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    background: #121212;
+    color: #e0e0e0;
+    font-family: Arial, sans-serif;
+    font-size: 13px;
+    overflow: hidden;
+}
+
+.layout {
+    display: flex;
+    height: 100vh;
+}
+
+.sidebar {
+    width: 280px;
+    background: #1b1b1b;
+    border-right: 1px solid #303030;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #303030;
+}
+
+.brand h1 {
+    font-size: 16px;
+    font-weight: bold;
+}
+
+.brand h1 span {
+    color: #58a6ff;
+}
+
+.subtitle {
+    font-size: 11px;
+    color: #888;
+    font-family: monospace;
+}
+
+.status-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #d9534f;
+    flex-shrink: 0;
+}
+
+.status-dot.online {
+    background: #4caf50;
+}
+
+.panel-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.label {
+    font-size: 11px;
+    color: #999;
+    text-transform: uppercase;
+}
+
+.segmented {
+    display: flex;
+    gap: 4px;
+}
+
+.seg-btn {
+    flex: 1;
+    background: #262626;
+    color: #bbb;
+    border: 1px solid #3a3a3a;
+    border-radius: 4px;
+    padding: 6px 4px;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.seg-btn.active {
+    background: #2b6cb0;
+    border-color: #3b82f6;
+    color: #fff;
+}
+
+.select-input {
+    width: 100%;
+    background: #262626;
+    color: #e0e0e0;
+    border: 1px solid #3a3a3a;
+    border-radius: 4px;
+    padding: 6px 8px;
+    font-size: 12px;
+}
+
+.mesh-stats {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #999;
+    font-family: monospace;
+}
+
+.slider-row {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 4px;
+}
+
+.val {
+    font-family: monospace;
+    color: #58a6ff;
+}
+
+input[type="range"] {
+    width: 100%;
+}
+
+.row-actions {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+}
+
+.btn-secondary {
+    background: #262626;
+    color: #e0e0e0;
+    border: 1px solid #3a3a3a;
+    border-radius: 4px;
+    padding: 5px 10px;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.btn-secondary:hover {
+    background: #333;
+}
+
+.mvp-box {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid #303030;
+}
+
+.mvp-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 3px;
+    font-family: monospace;
+    font-size: 11px;
+    text-align: right;
+}
+
+.mvp-cell {
+    background: #121212;
+    border: 1px solid #2a2a2a;
+    padding: 3px;
+}
+
+.viewport {
+    position: relative;
+    flex: 1;
+    background: #111;
+    touch-action: none;
+}
+
+#render-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+}
+
+#render-canvas:active {
+    cursor: grabbing;
+}
+
+.hud {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    pointer-events: none;
+}
+
+.hud-card {
+    background: rgba(20, 20, 20, 0.85);
+    border: 1px solid #333;
+    border-radius: 4px;
+    padding: 6px 10px;
+    display: flex;
+    flex-direction: column;
+    min-width: 88px;
+}
+
+.hud-title {
+    font-size: 10px;
+    color: #888;
+    text-transform: uppercase;
+}
+
+.hud-value {
+    font-family: monospace;
+    font-size: 14px;
+    font-weight: bold;
+    margin-top: 2px;
+}
+
+.hud-value.accent {
+    color: #58a6ff;
+}
+
+.hint {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 11px;
+    color: #777;
+    pointer-events: none;
+}
+
+@media (max-width: 800px) {
+    .layout {
+        flex-direction: column-reverse;
+    }
+    .sidebar {
+        width: 100%;
+        height: 45vh;
+        border-right: none;
+        border-top: 1px solid #303030;
+    }
+    .viewport {
+        height: 55vh;
+    }
+    .hint {
+        display: none;
+    }
+}
+

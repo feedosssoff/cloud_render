@@ -1,3 +1,4 @@
 core_c/math.so
 core_c/math.dll
 venv/*
+static/test.js
