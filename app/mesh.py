@@ -131,6 +131,34 @@ class MeshRepo:
                 edges.extend([curr, nextu, curr, nextv])
         
         return MeshData(name, verts, edges)
+
+    @staticmethod
+    def generate_sphere(name, rings, sectors, radius = 1.3):
+        verts = []
+        edges = []
+
+        for i in range(rings):
+            phi = math.pi * i/(rings-1)
+            sin_p = math.sin(phi)
+            cos_p = math.cos(phi)
+
+            for j in range(sectors):
+                theta = (2.0*math.pi*j)/sectors
+                x = radius*sin_p*math.cos(theta)
+                y = radius*cos_p
+                z = radius*sin_p*math.sin(theta)
+
+                verts.extend([round(x, 4), round(y, 4), round(z, 4)])
+
+                curr = i * sectors + j
+                if 0 < i < rings - 1:
+                    next_j = i*sectors+((j+1)%sectors)
+                    edges.extend([curr, next_j])
+                if i + 1 < rings:
+                    next_i = (i+1)*sectors+j
+                    edges.extend([curr, next_i])
+
+        return MeshData(name, verts, edges)
     
     def _load_all_models(self):
         for fname in sorted(os.listdir(self.data_dir)):
@@ -141,6 +169,8 @@ class MeshRepo:
 
         self.models["torus_sample"] = self.generate_torus("ТОР 800 ВЕРШИН", 40, 20)
         self.models["stress_heavy"] = self.generate_torus("ТОР 8000 ВЕРШИН", 100, 80)
+        self.models["sphere_30k"] = self.generate_sphere("СФЕРА 30000 ВЕРШИН", 150, 200)
+        self.models["torus_50k"] = self.generate_torus("ТОР 50000 ВЕРШИН", 250, 200)  
 
     def get_model(self, key):
         return self.models.get(key, next(iter(self.models.values())))
