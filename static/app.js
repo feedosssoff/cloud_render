@@ -1,378 +1,240 @@
-const canvas = document.getElementById("render-canvas");
+const $ = (id) => document.getElementById(id);
+const canvas = $("render-canvas");
 const ctx = canvas.getContext("2d");
-
-const connDot = document.getElementById("conn-dot");
-const modelSelect = document.getElementById("model-select");
-const statVerts = document.getElementById("stat-verts");
-const statEdges = document.getElementById("stat-edges");
-const camDistInput = document.getElementById("cam-dist");
-const camDistVal = document.getElementById("cam-dist-val");
-const scaleInput = document.getElementById("model-scale");
-const scaleVal = document.getElementById("model-scale-val");
-const autoRotateInput = document.getElementById("auto-rotate");
-const resetBtn = document.getElementById("reset-cam");
-const mvpGrid = document.getElementById("mvp-grid");
-
-const hudFps = document.getElementById("hud-fps");
-const hudCalcLabel = document.getElementById("hud-calc-label");
-const hudCalc = document.getElementById("hud-calc");
-const hudRtt = document.getElementById("hud-rtt");
-const hudAngles = document.getElementById("hud-angles");
 
 const mvpCells = [];
 for (let i = 0; i < 16; i++) {
-    const div = document.createElement("div");
-    div.className = "mvp-cell";
-    div.textContent = "0.000";
-    mvpGrid.appendChild(div);
-    mvpCells.push(div);
+    const d = document.createElement("div");
+    d.className = "mvp-cell";
+    d.textContent = "0.000";
+    $("mvp-grid").appendChild(d);
+    mvpCells.push(d);
 }
 
-let mode = "cloud";
-let projMode = 0;
-let rx = 0.45, ry = 0.65, rz = 0.0;
-let scale = 1.0;
-let camDist = 4.0;
-let autoRotate = true;
+let mode = "cloud", projMode = 0;
+let rx = 0.45, ry = 0.65, scale = 1.0, camDist = 4.0;
+let autoRotate = true, dragging = false, lx = 0, ly = 0;
+let w = 800, h = 600;
 
-let width = 800, height = 600;
-let vertices3D = [];
+let verts = new Float32Array(0);
+let localCoords = new Float32Array(0);
 let edges = [];
 
-let waiting = false;
-let lastSend = 0;
-let frames = 0;
-let fpsTime = performance.now();
+let ws = null, waiting = false, lastSend = 0;
+let latestCoords = null, hasFrame = false;
+let frames = 0, fpsTime = performance.now(), jsBenchMs = 0;
+
+const reqBuf = new ArrayBuffer(40);
+const reqView = new DataView(reqBuf);
 
 function resize() {
-    width = canvas.parentElement.clientWidth || 800;
-    height = canvas.parentElement.clientHeight || 600;
-    canvas.width = width;
-    canvas.height = height;
+    w = canvas.parentElement.clientWidth || 800;
+    h = canvas.parentElement.clientHeight || 600;
+    canvas.width = w;
+    canvas.height = h;
 }
 window.addEventListener("resize", resize);
 resize();
 
-function updateFps() {
+function tickFps() {
     frames++;
     const now = performance.now();
     if (now - fpsTime >= 500) {
-        hudFps.textContent = Math.round((frames * 1000) / (now - fpsTime));
+        $("hud-fps").textContent = Math.round((frames * 1000) / (now - fpsTime));
         frames = 0;
         fpsTime = now;
     }
 }
 
-function showMvp(mvp) {
-    if (!mvp) return;
-    for (let r = 0; r < 4; r++) {
-        for (let c = 0; c < 4; c++) {
-            mvpCells[r * 4 + c].textContent = Number(mvp[r][c]).toFixed(3);
-        }
-    }
+function showMvp(m) {
+    for (let i = 0; i < 16; i++) mvpCells[i].textContent = Number(m[i]).toFixed(3);
 }
 
-// --- Локальная математика на JS (копия math.c для сравнения) ---
-
-function mulMat(a, b) {
-    const out = new Array(16).fill(0);
+function mul4(a, b) {
+    const out = new Array(16);
     for (let i = 0; i < 4; i++) {
-        const row = i * 4;
+        const r = i * 4;
         for (let j = 0; j < 4; j++) {
-            out[row + j] =
-                a[row] * b[j] +
-                a[row + 1] * b[4 + j] +
-                a[row + 2] * b[8 + j] +
-                a[row + 3] * b[12 + j];
+            out[r + j] = a[r]*b[j] + a[r+1]*b[4+j] + a[r+2]*b[8+j] + a[r+3]*b[12+j];
         }
     }
     return out;
 }
 
-function rotX(a) {
-    const c = Math.cos(a), s = Math.sin(a);
-    return [1, 0, 0, 0,  0, c, -s, 0,  0, s, c, 0,  0, 0, 0, 1];
-}
-
-function rotY(a) {
-    const c = Math.cos(a), s = Math.sin(a);
-    return [c, 0, s, 0,  0, 1, 0, 0,  -s, 0, c, 0,  0, 0, 0, 1];
-}
-
-function rotZ(a) {
-    const c = Math.cos(a), s = Math.sin(a);
-    return [c, -s, 0, 0,  s, c, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1];
-}
-
-function lookAt(eye, target, up) {
-    let fx = eye[0] - target[0], fy = eye[1] - target[1], fz = eye[2] - target[2];
-    let fl = Math.sqrt(fx * fx + fy * fy + fz * fz) || 1;
-    fx /= fl; fy /= fl; fz /= fl;
-
-    let rx_ = up[1] * fz - up[2] * fy;
-    let ry_ = up[2] * fx - up[0] * fz;
-    let rz_ = up[0] * fy - up[1] * fx;
-    let rl = Math.sqrt(rx_ * rx_ + ry_ * ry_ + rz_ * rz_) || 1;
-    rx_ /= rl; ry_ /= rl; rz_ /= rl;
-
-    const ux = fy * rz_ - fz * ry_;
-    const uy = fz * rx_ - fx * rz_;
-    const uz = fx * ry_ - fy * rx_;
-
-    return [
-        rx_, ry_, rz_, -(rx_ * eye[0] + ry_ * eye[1] + rz_ * eye[2]),
-        ux,  uy,  uz,  -(ux * eye[0] + uy * eye[1] + uz * eye[2]),
-        fx,  fy,  fz,  -(fx * eye[0] + fy * eye[1] + fz * eye[2]),
-        0,   0,   0,   1
-    ];
-}
-
-function calcLocal() {
-    const n = Math.floor(vertices3D.length / 3);
+function calcLocal(ax = rx, ay = ry) {
+    const n = verts.length / 3;
     if (n === 0) return null;
-
     const t0 = performance.now();
 
-    const mScale = [scale, 0, 0, 0,  0, scale, 0, 0,  0, 0, scale, 0,  0, 0, 0, 1];
-    const mModel = mulMat(mulMat(rotZ(rz), mulMat(rotY(ry), rotX(rx))), mScale);
-    const mView = lookAt([0, 0, camDist], [0, 0, 0], [0, 1, 0]);
+    const cx = Math.cos(ax), sx = Math.sin(ax);
+    const cy = Math.cos(ay), sy = Math.sin(ay);
+    const mRx = [1,0,0,0,  0,cx,-sx,0,  0,sx,cx,0,  0,0,0,1];
+    const mRy = [cy,0,sy,0,  0,1,0,0,  -sy,0,cy,0,  0,0,0,1];
+    const mS  = [scale,0,0,0,  0,scale,0,0,  0,0,scale,0,  0,0,0,1];
+    const mV  = [1,0,0,0,  0,1,0,0,  0,0,1,-camDist,  0,0,0,1];
 
-    const aspect = width / height;
-    let mProj;
+    const asp = w / h;
+    let mP;
     if (projMode === 1) {
         const s = camDist * 0.6;
-        const l = -s * aspect, r = s * aspect, b = -s, t = s, near = 0.1, far = 100;
-        mProj = [
-            2 / (r - l), 0, 0, -(r + l) / (r - l),
-            0, 2 / (t - b), 0, -(t + b) / (t - b),
-            0, 0, -2 / (far - near), -(far + near) / (far - near),
-            0, 0, 0, 1
-        ];
+        mP = [1/(s*asp),0,0,0,  0,1/s,0,0,  0,0,-2/99.9,-100.1/99.9,  0,0,0,1];
     } else {
-        const f = 1 / Math.tan((60 * Math.PI) / 360);
-        const nf = 1 / (0.1 - 100);
-        mProj = [
-            f / aspect, 0, 0, 0,
-            0, f, 0, 0,
-            0, 0, (100 + 0.1) * nf, 2 * 100 * 0.1 * nf,
-            0, 0, -1, 0
-        ];
+        const f = 1 / Math.tan(Math.PI / 6), nf = 1 / (0.1 - 100);
+        mP = [f/asp,0,0,0,  0,f,0,0,  0,0,100.1*nf,20*nf,  0,0,-1,0];
     }
 
-    const mvp = mulMat(mProj, mulMat(mView, mModel));
-    const coords = new Array(n * 2);
-    const hw = width / 2, hh = height / 2;
+    const mvp = mul4(mP, mul4(mV, mul4(mul4(mRy, mRx), mS)));
+    const hw = w / 2, hh = h / 2;
 
     for (let i = 0; i < n; i++) {
-        const vx = vertices3D[i * 3];
-        const vy = vertices3D[i * 3 + 1];
-        const vz = vertices3D[i * 3 + 2];
-
-        const x = mvp[0] * vx + mvp[1] * vy + mvp[2] * vz + mvp[3];
-        const y = mvp[4] * vx + mvp[5] * vy + mvp[6] * vz + mvp[7];
-        let w = mvp[12] * vx + mvp[13] * vy + mvp[14] * vz + mvp[15];
-        if (Math.abs(w) < 1e-5) w = 1e-5;
-
-        coords[i * 2] = (x / w + 1) * hw;
-        coords[i * 2 + 1] = (1 - y / w) * hh;
+        const vx = verts[i*3], vy = verts[i*3+1], vz = verts[i*3+2];
+        const x = mvp[0]*vx + mvp[1]*vy + mvp[2]*vz + mvp[3];
+        const y = mvp[4]*vx + mvp[5]*vy + mvp[6]*vz + mvp[7];
+        let cw = mvp[12]*vx + mvp[13]*vy + mvp[14]*vz + mvp[15];
+        if (Math.abs(cw) < 1e-5) cw = 1e-5;
+        localCoords[i*2] = (x / cw + 1) * hw;
+        localCoords[i*2+1] = (1 - y / cw) * hh;
     }
 
-    const dt = performance.now() - t0;
-    const mvp4x4 = [
-        mvp.slice(0, 4),
-        mvp.slice(4, 8),
-        mvp.slice(8, 12),
-        mvp.slice(12, 16)
-    ];
-    return { coords, mvp4x4, dt };
+    return { coords: localCoords, mvp, dt: performance.now() - t0 };
 }
 
-// --- Отрисовка каркаса ---
-
 function draw(coords) {
-    ctx.clearRect(0, 0, width, height);
-    if (!coords || edges.length === 0) return;
+    ctx.clearRect(0, 0, w, h);
+    if (!coords || coords.length < (verts.length / 3) * 2) return;
 
     ctx.strokeStyle = mode === "cloud" ? "#58a6ff" : "#f0a04b";
     ctx.lineWidth = edges.length > 10000 ? 0.8 : 1.2;
     ctx.beginPath();
-
     for (let i = 0; i < edges.length; i += 2) {
-        const a = edges[i] * 2;
-        const b = edges[i + 1] * 2;
-        const x1 = coords[a], y1 = coords[a + 1];
-        const x2 = coords[b], y2 = coords[b + 1];
-        if (Math.abs(x1) > 10000 || Math.abs(y1) > 10000 || Math.abs(x2) > 10000 || Math.abs(y2) > 10000) {
-            continue;
-        }
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
+        const a = edges[i] * 2, b = edges[i + 1] * 2;
+        ctx.moveTo(coords[a], coords[a + 1]);
+        ctx.lineTo(coords[b], coords[b + 1]);
     }
     ctx.stroke();
 }
 
-// --- WebSocket ---
-
-const socket = io();
-
-socket.on("connect", () => {
-    connDot.classList.add("online");
+function loadMesh(m) {
+    verts = new Float32Array(m.vertices || []);
+    localCoords = new Float32Array((verts.length / 3) * 2);
+    edges = m.edges || [];
+    $("stat-verts").textContent = m.vertex_count;
+    $("stat-edges").textContent = m.edge_count;
+    latestCoords = null;
+    hasFrame = false;
     waiting = false;
-});
+}
 
-socket.on("disconnect", () => {
-    connDot.classList.remove("online");
-    waiting = false;
-});
+function connect() {
+    const proto = location.protocol === "https:" ? "wss://" : "ws://";
+    ws = new WebSocket(proto + location.host + "/ws");
+    ws.binaryType = "arraybuffer";
 
-socket.on("models_list", (data) => {
-    modelSelect.innerHTML = "";
-    for (const m of data.models) {
-        const opt = document.createElement("option");
-        opt.value = m.id;
-        opt.textContent = m.name;
-        if (m.id === data.current) opt.selected = true;
-        modelSelect.appendChild(opt);
-    }
-});
+    ws.onopen = () => { $("conn-dot").classList.add("online"); waiting = false; };
+    ws.onclose = () => { $("conn-dot").classList.remove("online"); setTimeout(connect, 1000); };
 
-socket.on("mesh_topology", (data) => {
-    vertices3D = data.vertices || [];
-    edges = data.edges || [];
-    statVerts.textContent = data.vertex_count;
-    statEdges.textContent = data.edge_count;
-    waiting = false;
-});
+    ws.onmessage = (e) => {
+        if (e.data instanceof ArrayBuffer) {
+            waiting = false;
+            if (mode !== "cloud") return;
+            const dv = new DataView(e.data);
+            $("hud-rtt").textContent = Math.max(0, performance.now() - dv.getFloat64(0, true)).toFixed(1) + " мс";
+            $("hud-calc").textContent = dv.getFloat32(8, true).toFixed(3) + " мс";
+            showMvp(new Float32Array(e.data, 16, 16));
+            latestCoords = new Float32Array(e.data, 80);
+            hasFrame = true;
+            return;
+        }
 
-socket.on("frame_result", (data) => {
-    waiting = false;
-    if (mode !== "cloud") return;
+        const msg = JSON.parse(e.data);
+        if (msg.type === "init") {
+            $("model-select").innerHTML = msg.models
+                .map((m) => `<option value="${m.id}" ${m.id === msg.current ? "selected" : ""}>${m.name}</option>`)
+                .join("");
+            loadMesh(msg.mesh);
+        } else if (msg.type === "mesh") {
+            loadMesh(msg);
+        } else if (msg.type === "benchmark_result") {
+            const c = msg.total_ms;
+            $("bench-res").textContent = `C: ${c} мс | JS: ${jsBenchMs.toFixed(2)} мс (в ${(jsBenchMs / c).toFixed(1)}x)`;
+            $("bench-btn").disabled = false;
+        }
+    };
+}
+connect();
 
-    const rtt = performance.now() - data.client_ts;
-    hudRtt.textContent = rtt.toFixed(1) + " мс";
-    hudCalc.textContent = Number(data.time_ns).toFixed(3) + " мс";
-    showMvp(data.mvp);
-
-    // Работает и с JSON-массивом, и с бинарным Float32Array
-    let coords = data.coords;
-    if (coords instanceof ArrayBuffer) {
-        coords = new Float32Array(coords);
-    } else if (ArrayBuffer.isView(coords)) {
-        coords = new Float32Array(coords.buffer, coords.byteOffset, coords.byteLength / 4);
-    }
-
-    draw(coords);
-    updateFps();
-});
-
-// --- Управление ---
-
-let dragging = false, lx = 0, ly = 0;
-
-canvas.addEventListener("pointerdown", (e) => {
-    dragging = true;
-    lx = e.clientX;
-    ly = e.clientY;
-});
-
-window.addEventListener("pointermove", (e) => {
+canvas.onpointerdown = (e) => { dragging = true; lx = e.clientX; ly = e.clientY; };
+window.onpointermove = (e) => {
     if (!dragging) return;
     ry += (e.clientX - lx) * 0.01;
     rx += (e.clientY - ly) * 0.01;
-    lx = e.clientX;
-    ly = e.clientY;
-});
-
-window.addEventListener("pointerup", () => {
-    dragging = false;
-});
+    lx = e.clientX; ly = e.clientY;
+};
+window.onpointerup = () => { dragging = false; };
 
 canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
     camDist = Math.min(10, Math.max(1.8, camDist + e.deltaY * 0.003));
-    camDistInput.value = camDist.toFixed(1);
-    camDistVal.textContent = camDist.toFixed(1);
+    $("cam-dist").value = $("cam-dist-val").textContent = camDist.toFixed(1);
 }, { passive: false });
 
-modelSelect.addEventListener("change", () => {
-    socket.emit("select_model", { model_id: modelSelect.value });
+$("model-select").onchange = (e) => ws.send(JSON.stringify({ type: "select_model", model_id: e.target.value }));
+$("cam-dist").oninput = (e) => { camDist = +e.target.value; $("cam-dist-val").textContent = camDist.toFixed(1); };
+$("model-scale").oninput = (e) => { scale = +e.target.value; $("model-scale-val").textContent = scale.toFixed(2); };
+$("auto-rotate").onchange = (e) => { autoRotate = e.target.checked; };
+
+$("reset-cam").onclick = () => {
+    rx = 0.45; ry = 0.65; scale = 1.0; camDist = 4.0;
+    $("model-scale").value = "1.0"; $("model-scale-val").textContent = "1.00";
+    $("cam-dist").value = "4.0"; $("cam-dist-val").textContent = "4.0";
+};
+
+document.querySelectorAll("#engine-switch .seg-btn").forEach((b) => b.onclick = () => {
+    document.querySelectorAll("#engine-switch .seg-btn").forEach((x) => x.classList.remove("active"));
+    b.classList.add("active");
+    mode = b.dataset.mode;
+    waiting = hasFrame = false;
+    $("hud-calc-label").textContent = mode === "cloud" ? "Ядро C" : "Локально JS";
+    if (mode === "local") $("hud-rtt").textContent = "-";
 });
 
-document.querySelectorAll("#engine-switch .seg-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-        document.querySelectorAll("#engine-switch .seg-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        mode = btn.dataset.mode;
-        waiting = false;
-        hudCalcLabel.textContent = mode === "cloud" ? "Ядро C" : "Локально JS";
-        if (mode === "local") hudRtt.textContent = "-";
-    });
+document.querySelectorAll("#proj-switch .seg-btn").forEach((b) => b.onclick = () => {
+    document.querySelectorAll("#proj-switch .seg-btn").forEach((x) => x.classList.remove("active"));
+    b.classList.add("active");
+    projMode = +b.dataset.proj;
 });
 
-document.querySelectorAll("#proj-switch .seg-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-        document.querySelectorAll("#proj-switch .seg-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        projMode = Number(btn.dataset.proj);
-    });
-});
-
-camDistInput.addEventListener("input", () => {
-    camDist = parseFloat(camDistInput.value);
-    camDistVal.textContent = camDist.toFixed(1);
-});
-
-scaleInput.addEventListener("input", () => {
-    scale = parseFloat(scaleInput.value);
-    scaleVal.textContent = scale.toFixed(2);
-});
-
-autoRotateInput.addEventListener("change", () => {
-    autoRotate = autoRotateInput.checked;
-});
-
-resetBtn.addEventListener("click", () => {
-    rx = 0.45; ry = 0.65; rz = 0;
-    scale = 1.0; camDist = 4.0;
-    scaleInput.value = "1.0"; scaleVal.textContent = "1.00";
-    camDistInput.value = "4.0"; camDistVal.textContent = "4.0";
-});
-
-// --- Цикл отрисовки ---
+$("bench-btn").onclick = () => {
+    $("bench-btn").disabled = true;
+    $("bench-res").textContent = "Замер...";
+    const t0 = performance.now();
+    for (let i = 0; i < 200; i++) calcLocal(0.45 + i * 0.005, 0.65 + i * 0.012);
+    jsBenchMs = performance.now() - t0;
+    ws.send(JSON.stringify({ type: "benchmark", frames: 200, scale, cam_dist: camDist, proj_mode: projMode, width: w, height: h }));
+};
 
 function loop() {
-    if (autoRotate && !dragging) {
-        ry += 0.012;
-        rx += 0.005;
-    }
-
-    hudAngles.textContent = Math.round((rx * 180 / Math.PI) % 360) + "° / " + Math.round((ry * 180 / Math.PI) % 360) + "°";
+    if (autoRotate && !dragging) { ry += 0.012; rx += 0.005; }
+    $("hud-angles").textContent = `${Math.round((rx * 180 / Math.PI) % 360)}° / ${Math.round((ry * 180 / Math.PI) % 360)}°`;
 
     if (mode === "cloud") {
+        if (hasFrame) { hasFrame = false; draw(latestCoords); tickFps(); }
         const now = performance.now();
-        if (socket.connected && (!waiting || now - lastSend > 500)) {
-            waiting = true;
-            lastSend = now;
-            socket.emit("render_frame", {
-                rx, ry, rz, scale,
-                cam_dist: camDist,
-                proj_mode: projMode,
-                width, height,
-                client_ts: now
-            });
+        if (ws && ws.readyState === 1 && (!waiting || now - lastSend > 500)) {
+            waiting = true; lastSend = now;
+            reqView.setFloat64(0, now, true);
+            [rx, ry, 0, scale, camDist, projMode, w, h].forEach((v, i) => reqView.setFloat32(8 + i * 4, v, true));
+            ws.send(reqBuf);
         }
     } else {
         const res = calcLocal();
         if (res) {
-            hudCalc.textContent = res.dt.toFixed(3) + " мс";
-            showMvp(res.mvp4x4);
+            $("hud-calc").textContent = res.dt.toFixed(3) + " мс";
+            showMvp(res.mvp);
             draw(res.coords);
-            updateFps();
+            tickFps();
         }
     }
-
     requestAnimationFrame(loop);
 }
-
 requestAnimationFrame(loop);
-

@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Cloud Render</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
 </head>
 <body>
     <div class="layout">
@@ -64,7 +63,10 @@
                 </label>
                 <button class="btn-secondary" id="reset-cam">Сброс</button>
             </section>
-
+            <section class="panel-group">
+                <button class="btn-secondary" id="bench-btn">Бенчмарк C vs JS (200 кадров)</button>
+                <div class="bench-res" id="bench-res">Нажми для замера без сети</div>
+            </section>
             <section class="panel-group mvp-box">
                 <div class="label">Матрица M<sub>mvp</sub> = P * V * M</div>
                 <div class="mvp-grid" id="mvp-grid"></div>

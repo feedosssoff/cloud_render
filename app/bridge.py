@@ -84,7 +84,7 @@ class CMathEngine:
         height = 720.0
     ):
         if self._in_buf is None or self._n_verts == 0:
-            return [], [], 0.0
+            return b"", b"", 0.0
 
         start = time.perf_counter()
 
@@ -103,12 +103,39 @@ class CMathEngine:
             self._mvp_buf
         )
 
-        timens = (time.perf_counter() - start)*1000.0
+        timems = (time.perf_counter() - start)*1000.0
 
-        coords2d = [round(self._out_buf[i], 1) for i in range(self._n_verts*2)]
-        mvp4x4 = [[round(self._mvp_buf[r*4+c], 3) for c in range(4)] for r in range(4)]
+        return bytes(self._mvp_buf), bytes(self._out_buf), timems
 
-        return coords2d, mvp4x4, round(timens, 3)
+    def run_benchmark(
+        self,
+        frames=200,
+        scale=1.0,
+        cam_distance=4.0,
+        projection_mode=0,
+        width=1280.0,
+        height=720.0
+    ):
+        if self._in_buf is None or self._n_verts == 0:
+            return 0.0
+
+        start = time.perf_counter()
+        for i in range(frames):
+            self.lib.compute_frame(
+                self._in_buf,
+                self._n_verts,
+                ctypes.c_float(0.45 + i*0.005),
+                ctypes.c_float(0.65 + i*0.012),
+                ctypes.c_float(0.0),
+                ctypes.c_float(scale),
+                ctypes.c_float(cam_distance),
+                ctypes.c_int(projection_mode),
+                ctypes.c_float(width),
+                ctypes.c_float(height),
+                self._out_buf,
+                self._mvp_buf
+            )
+        return (time.perf_counter() - start)*1000.0
 
 if __name__ == "__main__":
     engine = CMathEngine()
